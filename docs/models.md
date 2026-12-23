@@ -4,7 +4,23 @@ These are scenario and historical-analysis tools, not forecasts. Monetary figure
 
 ## 1. Discounted cash flow
 
-Apply one annual growth rate to FCF for five years: `FCF_t = FCF_0 × (1 + g)^t`. Discount each year-end flow at WACC. Terminal value at year five is either `FCF_5 × (1 + terminal growth) / (WACC − terminal growth)` or `EBITDA_5 × exit multiple`, with EBITDA grown at the same rate as FCF. Discount terminal value back five years and add it to the PV of FCF to get enterprise value. Subtract net debt and divide by shares for value per share; upside is the percentage difference from a positive current price. Use absolute monetary amounts and an unscaled share count. The sensitivity grid varies WACC by 0.5 percentage points per step and terminal growth by 0.25 points (or the multiple by 1×); invalid cells are blank. The perpetual-growth case requires terminal growth below WACC. A single growth path and terminal assumptions can dominate the result.
+Let $g$ be annual forecast growth, $w$ WACC, and $g_T$ perpetual growth (all decimals). Let $m$ be the exit EBITDA multiple, $D_{\mathrm{net}}$ net debt, and $N$ shares outstanding. Forecast five year-end flows and choose one terminal method:
+
+$$
+\begin{aligned}
+\mathrm{FCF}_t &= \mathrm{FCF}_0(1+g)^t, \qquad t=1,\ldots,5 \\
+\mathrm{TV}_5 &=
+\begin{cases}
+\mathrm{FCF}_5(1+g_T)/(w-g_T) & \text{perpetual growth} \\
+m\,\mathrm{EBITDA}_0(1+g)^5 & \text{exit multiple}
+\end{cases} \\
+\mathrm{EV} &= \sum_{t=1}^5 \frac{\mathrm{FCF}_t}{(1+w)^t}
+              + \frac{\mathrm{TV}_5}{(1+w)^5} \\
+P_{\mathrm{fair}} &= \frac{\mathrm{EV}-D_{\mathrm{net}}}{N}
+\end{aligned}
+$$
+
+Use absolute monetary amounts and an unscaled share count. Upside is the percentage difference from a positive current price. The sensitivity grid varies WACC by 0.5 percentage points per step and terminal growth by 0.25 points (or the multiple by 1×); invalid cells are blank. Perpetual growth must be below WACC. A single growth path and terminal assumptions can dominate the result.
 
 The market prefill uses the latest available cash-flow column, taking reported FCF or operating cash flow plus provider-signed capex. It converts reported FCF, net debt and EBITDA to the quote denomination when needed. This combines a statement-period flow with snapshot fundamentals and price; prefilled FCF is not independently reconciled to unlevered FCF. References: `app/models.py::dcf`, `app/market.py::valuation` and `fx_rate`, `app/workbooks.py::dcf_workbook` (forecast rows 19–23, outputs B12:B16).
 
@@ -16,25 +32,70 @@ Price and market cap are converted from the quote denomination; net debt and EBI
 
 ## 3. Reverse LBO
 
-Solve for the entry EV consistent with the target sponsor IRR, not for IRR at a given price. Entry debt is entry EBITDA times leverage. Exit debt is `max(0, entry debt − total paydown)`; exit EV is exit EBITDA times the exit multiple. Discount exit equity (`exit EV − exit debt`) at the target equity IRR for the hold period to get sponsor equity today. Add entry debt for entry EV, then divide by entry EBITDA for the entry multiple. EBITDA, debt and equity share one monetary denomination; IRR is a percentage and hold is in years.
+Solve for the entry EV consistent with the target sponsor IRR, not for IRR at a given price. Let $B_0$ and $B_T$ be entry and exit EBITDA, $L$ entry leverage, $m$ the exit EBITDA multiple, and $Q$ total debt paydown. Use years for the hold $T$ and convert the input IRR to decimal $r$.
 
-Comps mode holds EBITDA flat and models aggregate paydown as `entry EBITDA × FCF conversion × hold years`; zero exit multiple selects the peer median. Defaults are 20% IRR, five years, 4.5× leverage and 50% conversion. Explicit and illustrative modes instead take exit EBITDA, total paydown and a positive exit multiple directly. No interim distributions, financing fees, or detailed debt and cash schedules are modeled; excess paydown does not accumulate as cash. The 5×5 entry-EV grid steps entry leverage by 0.5× and exit multiple by 1× for comps or 0.5× otherwise. Cells with negative leverage, nonpositive exit multiple, or exit EV below exit debt are blank.
+$$
+\begin{aligned}
+D_0 &= B_0 L, \qquad D_T = \max(0,D_0-Q), \qquad \mathrm{EV}_T = B_T m \\
+E_0 &= \frac{\mathrm{EV}_T-D_T}{(1+r)^T} \\
+\mathrm{EV}_0 &= D_0+E_0, \qquad m_0 = \frac{\mathrm{EV}_0}{B_0}
+\end{aligned}
+$$
 
-**Worked illustrative case:** use 100 million of entry EBITDA, 120 million of exit EBITDA, 250 million of paydown and a 10× exit multiple, with 4.5× entry leverage, five years and a 20% IRR. Entry debt is 450 million; exit debt is 200 million; exit EV is 1,200 million and exit equity is 1,000 million. Sponsor equity today is `1,000 / 1.20^5 = 401.88` million, so entry EV is 851.88 million, or 8.52× entry EBITDA. The calculation uses absolute amounts; millions are used here only for readability. References: `app/models.py::lbo` (including `scenario`), `app/workbooks.py::lbo_workbook` (B11:B16 and sensitivity grid).
+EBITDA, debt, equity and EV share one monetary denomination. Comps mode holds EBITDA flat and estimates paydown from entry EBITDA times the decimal FCF conversion times hold years. A zero exit multiple selects the peer median. Defaults are 20% IRR, five years, 4.5× leverage and 50% conversion. Explicit and illustrative modes instead take exit EBITDA, total paydown and a positive exit multiple directly. No interim distributions, financing fees, or detailed debt and cash schedules are modeled; excess paydown does not accumulate as cash. The 5×5 entry-EV grid steps entry leverage by 0.5× and exit multiple by 1× for comps or 0.5× otherwise. Cells with negative leverage, nonpositive exit multiple, or exit EV below exit debt are blank.
+
+**Worked illustrative case:** use 100 million of entry EBITDA, 120 million of exit EBITDA, 250 million of paydown and a 10× exit multiple, with 4.5× entry leverage, five years and a 20% IRR. Entry debt is 450 million; exit debt is 200 million; exit EV is 1,200 million and exit equity is 1,000 million. Sponsor equity today is 401.88 million, so entry EV is 851.88 million, or 8.52× entry EBITDA. The calculation uses absolute amounts; millions are used here only for readability. References: `app/models.py::lbo` (including `scenario`), `app/workbooks.py::lbo_workbook` (B11:B16 and sensitivity grid).
 
 ## 4. Portfolio risk
 
-Treat the entered position value as exposure to one ticker. Use daily simple close-to-close returns over the available history (at least 20 returns), with daily sample mean `μ` and standard deviation `σ`, both decimal returns. With tail probability `α = 1 − confidence`, horizon `h` in trading days and normal quantile `z = Φ⁻¹(α)`, the normal VaR loss fraction is `−μh − σ√h z`; normal expected shortfall (ES) is `−μh + σ√h φ(z)/α`. Historical VaR and ES negate the daily empirical quantile and the mean of returns at or below it, respectively, then scale by `√h`. The loss estimates are floored at zero and multiplied by the position value. Square-root scaling is an approximation, not a multi-day historical backtest.
+Treat the entered position value as exposure to one ticker. Use daily simple close-to-close returns over the available history (at least 20 returns). Let $\mu$ and $\sigma$ be the daily sample mean and standard deviation (decimal returns), $c$ the confidence fraction, and $h$ the horizon in trading days. The normal loss fractions before flooring are:
 
-Stress windows use **first-to-trough loss**, `1 − minimum close / first available close`, not peak-to-trough drawdown or a full-window return. Fewer than two closes gives no result; a partially covered window can still produce one. Stress is shown as currency loss and percentage. The simulation is separate: GBM uses **zero expected simple-return drift**, not `μ`, with annualized volatility `σ√252` and time `h/252`. The log increment still contains the `−σ_annual² Δt/2` correction. The tool samples 5,000 terminal values and plots 40 trajectories; the histogram is not the source of the four VaR/ES numbers. References: `app/market.py::risk` and `ticker_history`, `app/pricing.py::simulate`.
+$$
+\begin{aligned}
+\alpha &= 1-c, \qquad z = \Phi^{-1}(\alpha) \\
+\mathrm{VaR}_{\mathrm{normal}} &= -\mu h-\sigma\sqrt{h}\,z \\
+\mathrm{ES}_{\mathrm{normal}} &= -\mu h+\sigma\sqrt{h}\,\frac{\phi(z)}{\alpha}
+\end{aligned}
+$$
+
+Here $\Phi$ and $\phi$ are the standard normal CDF and density. Historical VaR and expected shortfall (ES) negate the daily empirical $\alpha$-quantile and the mean of returns at or below it, respectively, then scale by $\sqrt h$. All four loss estimates are floored at zero and multiplied by the position value. Square-root scaling is an approximation, not a multi-day historical backtest.
+
+Stress windows use **first-to-trough loss**, not peak-to-trough drawdown or a full-window return:
+
+$$
+\mathrm{Loss\ fraction} = 1-\frac{\min(\text{available closes})}{\text{first available close}}
+$$
+
+Fewer than two closes gives no result; a partially covered window can still produce one. Stress is shown as currency loss and percentage. The separate GBM simulation uses **zero expected simple-return drift**, not the historical mean, with annualized volatility $\sigma\sqrt{252}$ and time $h/252$ years. The log increment retains the variance correction in the GBM formula below. The tool samples 5,000 terminal values and plots 40 trajectories; the histogram is not the source of the four VaR/ES numbers. References: `app/market.py::risk` and `ticker_history`, `app/pricing.py::simulate`.
 
 ## 5. Option pricing and simulation
 
 Estimate annualized volatility from the sample standard deviation of daily log returns times `√252`, using the chosen lookback anchored to the last available close. Skew and excess kurtosis summarize those log returns. Time to expiry is calendar days divided by 365; the simulation uses at least five steps, otherwise `floor(252 × years)`. Strike defaults to spot and the annual rate defaults to Yahoo's `^TNX` close read as a percentage. That Treasury yield is a proxy, not a currency- or maturity-matched curve. Prices are per underlying unit in its quote denomination.
 
-The European, no-dividend Black–Scholes reference uses `d1 = [ln(S/K) + (r + σ²/2)T] / (σ√T)` and `d2 = d1 − σ√T`; call value is `SΦ(d1) − Ke^(−rT)Φ(d2)` and put follows from parity. Delta is price change per unit of spot, gamma is delta change per unit of spot, vega is per volatility percentage point and theta is per calendar day. The call-delta and gamma grids vary strike and calendar expiry with spot, rate and volatility fixed. These are Black–Scholes Greeks even when Heston is selected.
+For the European, no-dividend Black–Scholes reference, let $S$ be spot, $K$ strike, $T$ years to expiry, $r$ the annual rate and $\sigma$ annualized volatility (both decimals).
 
-GBM uses exponential steps with drift `r − σ²/2` in log prices; displayed GBM call and put use the analytic reference. Heston starts variance at the historical annual variance and uses that same value as the long-run variance; `κ`, `ξ` and `ρ` control mean reversion, volatility of variance shocks (vol-of-vol) and shock correlation. With `v+ = max(v, 0)`, the Euler updates are `Δv = κ(σ² − v+)Δt + ξ√(v+Δt) Z_v` and `ΔS = S[rΔt + √(v+Δt) Z_S]`, with correlated standard normal shocks. This is an arithmetic price update, not a log step or a calibrated model; it can produce negative prices. Nonfinite or negative terminal values are rejected, but intermediate prices are not separately checked.
+$$
+\begin{aligned}
+d_1 &= \frac{\ln(S/K)+(r+\sigma^2/2)T}{\sigma\sqrt T},
+\qquad d_2 = d_1-\sigma\sqrt T \\
+C &= S\Phi(d_1)-Ke^{-rT}\Phi(d_2) \\
+P &= Ke^{-rT}\Phi(-d_2)-S\Phi(-d_1)
+\end{aligned}
+$$
+
+Delta is price change per unit of spot, gamma is delta change per unit of spot, vega is per volatility percentage point and theta is per calendar day. The call-delta and gamma grids vary strike and calendar expiry with spot, rate and volatility fixed. These are Black–Scholes Greeks even when Heston is selected.
+
+GBM uses exponential steps; displayed GBM call and put use the analytic reference. Heston starts variance at the historical annual variance and uses the same value as long-run variance. Its Euler update uses $v^+=\max(v,0)$; $\kappa$, $\xi$ and $\rho$ control mean reversion, vol-of-vol and correlation between standard normal shocks $Z_v$ and $Z_S$. For a step of $\Delta t$ years:
+
+$$
+\begin{aligned}
+\Delta\ln S_{\mathrm{GBM}} &= (r-\sigma^2/2)\Delta t+\sigma\sqrt{\Delta t}\,Z_S \\
+\Delta v_{\mathrm{Heston}} &= \kappa(\sigma^2-v^+)\Delta t+\xi\sqrt{v^+\Delta t}\,Z_v \\
+\Delta S_{\mathrm{Heston}} &= S\left(r\Delta t+\sqrt{v^+\Delta t}\,Z_S\right)
+\end{aligned}
+$$
+
+Heston uses an arithmetic price update, not a log step or a calibrated model; it can produce negative prices. Nonfinite or negative terminal values are rejected, but intermediate prices are not separately checked.
 
 Heston call and put are discounted sample means of their terminal payoffs; a separate simulated call is reported for either model. The call ITM percentage counts terminal prices strictly above strike and is a model-based frequency, not a forecast. Simulations use 5,000 draws and plot only 40 paths; estimates vary across runs and Heston also has discretization error. References: `app/market.py::options`, `app/pricing.py::price_and_volatility`, `black_scholes`, `generate_greeks_heatmap` and `simulate`.
 

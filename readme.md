@@ -1,10 +1,32 @@
 # Financial workbench API
 
-How much can a buyer pay today and still earn 20% a year? This Python API works backwards from an exit valuation to a maximum bid. It also models discounted cash flow, comparable companies, portfolio allocation, risk, options, trading pairs and credit.
+[Open the workbench](https://hxrshit.dev/work/financial-workbench/) · [API examples](docs/api.md) · [Model equations](docs/models.md) · [Validation and benchmarks](docs/validation.md)
 
-[API reference and curl examples](docs/api.md) · [Model assumptions and limitations](docs/models.md) · [MIT license](LICENSE)
+How much can a buyer pay today and still earn 20% a year? In the example below, a buyer borrows five times entry EBITDA and sells after five years at ten times exit EBITDA. The maximum bid is **$942.07 million**. At the same exit multiple, cutting leverage to 4× lowers the bid to **$882.25 million**.
 
-This repository contains the Flask backend, not the portfolio website. The examples use synthetic inputs. You can run the valuation models, generate editable Excel workbooks and run the tests without a market feed.
+[![Reverse LBO showing the maximum bid, sponsor equity and sensitivity to leverage and exit multiple](docs/assets/reverse-lbo.jpg)](https://hxrshit.dev/work/financial-workbench/#lbo)
+
+This is the Python backend for the [financial workbench](https://hxrshit.dev/work/financial-workbench/). The portfolio interface is separate. The API accepts assumptions or fetches market observations and returns JSON or editable Excel workbooks. The manual models and tests run without a market feed.
+
+## Explore the models
+
+| Model | Question | Output |
+| --- | --- | --- |
+| [Reverse LBO](https://hxrshit.dev/work/financial-workbench/#lbo) | What bid meets a sponsor's return target? | Entry EV, equity cheque and sensitivity grid |
+| [Comparables](https://hxrshit.dev/work/financial-workbench/#comps) | What would peers imply for a public or private company? | Median EV/EBITDA and an EV-to-equity bridge |
+| [DCF](https://hxrshit.dev/work/financial-workbench/#dcf) | How much of the valuation depends on the terminal assumptions? | Five-year cash flows, terminal value and price per share |
+| [Allocation](https://hxrshit.dev/work/financial-workbench/#optimizer) | How do return views affect a capped Indian equity portfolio? | Mean-variance and hierarchical risk parity weights |
+| [Risk](https://hxrshit.dev/work/financial-workbench/#risk) | What could a position lose in the left tail? | Historical and normal VaR, expected shortfall and stress losses |
+| [Options](https://hxrshit.dev/work/financial-workbench/#options) | How sensitive is a European option to spot and volatility? | Prices, Greeks, simulated paths and a call IV surface |
+| [Pairs](https://hxrshit.dev/work/financial-workbench/#pairs) | Does a pair share a long-run price relationship? | Log-price regression, cointegration test and spread z-score |
+| [Credit](https://hxrshit.dev/work/financial-workbench/#credit) | How much room is there for additional borrowing? | Debt capacity, coverage and default risk indicators |
+
+<details>
+<summary>Comparables on mobile</summary>
+
+<img src="docs/assets/comparables.jpg" width="280" alt="Mobile comparables form with target type, peer tickers, currency and manual EBITDA and debt overrides">
+
+</details>
 
 ## Run locally
 
@@ -28,9 +50,11 @@ curl --fail-with-body -sS http://127.0.0.1:5088/api/workbench/lbo \
   -d '{"mode":"explicit","target_ebitda":100000000,"exit_ebitda":120000000,"debt_paydown":250000000,"lbo_exit_mult":10}'
 ```
 
-With the defaults of 4.5× entry leverage, a five-year hold and 20% target IRR, the buyer contributes $401.88m in equity and borrows $450m. The resulting `data.ev` is about $851.88m, or 8.52× entry EBITDA. The response includes a sensitivity grid. Post the same body to `lbo.xlsx` to download the workbook.
+This second scenario uses lower leverage and exit EBITDA than the screenshot. With the defaults of 4.5× entry leverage, a five-year hold and 20% target IRR, the buyer contributes $401.88m in equity and borrows $450m. The resulting `data.ev` is about $851.88m, or 8.52× entry EBITDA. Post the same body to `lbo.xlsx` to download the workbook.
 
 ## Code and checks
+
+[Request flow and design trade-offs](docs/architecture.md) · [Deployment](docs/deployment.md) · [Contributing](CONTRIBUTING.md) · [Report a vulnerability](SECURITY.md)
 
 - [`index.py`](index.py) authenticates requests. [`app/routes.py`](app/routes.py) maps the 15 operations to handlers.
 - [`app/models.py`](app/models.py) contains the bid and cash-flow calculations. [`app/workbooks.py`](app/workbooks.py) reads and writes XLSX in memory.
