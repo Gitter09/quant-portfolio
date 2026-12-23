@@ -1,0 +1,11 @@
+__pycache__/
+.DS_Store
+.env
+.env.*
+.vercel/
+*.db
+*.sqlite*
+*.xlsx
+*.csv
+venv/
+.venv/
